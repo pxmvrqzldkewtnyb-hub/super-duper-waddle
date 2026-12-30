@@ -1,0 +1,73 @@
+name: Build PocketSheet GB
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Install Dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y curl tar gzip
+
+      - name: Download GBDK-2020
+        run: |
+          GBDK_TAG="gbdk-4.6.0"
+          ARCHIVE="gbdk-linux64.tar.gz"
+          URL="https://github.com/gbdk-2020/gbdk-2020/releases/download/${GBDK_TAG}/${ARCHIVE}"
+
+          curl -fL --retry 3 --retry-delay 2 "$URL" -o "$ARCHIVE"
+
+          test -s "$ARCHIVE"
+          tar -xzf "$ARCHIVE"
+
+      - name: Configure GBDK
+        run: |
+          LCC=$(find "$PWD" -type f -path "*/bin/lcc" -print -quit)
+
+          if [ -z "$LCC" ]; then
+            echo "ERROR: GBDK compiler not found!"
+            exit 1
+          fi
+
+          GBDK_HOME=$(dirname "$(dirname "$LCC")")
+
+          echo "GBDK_HOME=$GBDK_HOME" >> "$GITHUB_ENV"
+          echo "$GBDK_HOME/bin" >> "$GITHUB_PATH"
+
+          echo "GBDK installed successfully"
+
+      - name: Compile PocketSheet
+        run: |
+          if [ ! -f main.c ]; then
+            echo "ERROR: main.c not found!"
+            exit 1
+          fi
+
+          lcc -o PocketSheet.gb main.c
+
+          if [ ! -s PocketSheet.gb ]; then
+            echo "ERROR: ROM compilation failed!"
+            exit 1
+          fi
+
+          echo "PocketSheet.gb compiled successfully!"
+
+      - name: Upload Game Boy ROM
+        uses: actions/upload-artifact@v4
+        with:
+          name: PocketSheet-GB
+          path: PocketSheet.gb
+          if-no-files-found: error
